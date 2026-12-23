@@ -44,16 +44,28 @@ class InventoryService
         int $almacenId
     ): array {
 
-        $existencia = Existencia::where([
+        $existencia = Existencia::query()
+            ->lockForUpdate()
+            ->where([
             'id_producto' => $item['id'],
             'id_almacen' => $almacenId,
-        ])->firstOrFail();
+            ])
+            ->first();
+
+        if ($existencia === null) {
+            throw new DomainException('No existe inventario para el producto en el almacén seleccionado.');
+        }
+
+        $cantidad = (float) $item['totalqty'];
+        if ((float) $existencia->cantidad < $cantidad) {
+            throw new DomainException('Existencia insuficiente para completar la venta.');
+        }
 
         $anterior = $existencia->cantidad;
 
         $existencia->decrement(
             'cantidad',
-            $item['totalqty']
+            $cantidad
         );
 
         $existencia->refresh();

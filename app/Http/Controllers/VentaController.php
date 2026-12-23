@@ -6,9 +6,12 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Carbon\Carbon;
+use App\Http\Requests\StoreVentaRequest;
 use App\Models\Venta;
 use App\Models\DetalleVenta;
 use App\Services\SaleService;
+use App\Services\WarehouseAccessService;
+use DomainException;
 use App\Actions\CorteCaja\ObtenerCalculadoAction;
 use App\Actions\CorteCaja\GuardarCorteCajaAction;
 use App\Actions\Ventas\CancelarVentaAction;
@@ -18,16 +21,30 @@ class VentaController extends Controller
 {
     protected $ventaService;
 
-    public function __construct(SaleService $ventaService)
-    {
+    public function __construct(
+        SaleService $ventaService,
+        private WarehouseAccessService $warehouseAccess
+    ) {
         $this->ventaService = $ventaService;
     }
 
-    public function store(Request $request)
+    public function store(StoreVentaRequest $request)
     {
-        try {
+        $data = $request->validated();
+        $user = $request->user();
+        $almacen = $this->warehouseAccess->resolveRequestedWarehouse(
+            $user,
+            isset($data['almacen']) ? (int) $data['almacen'] : null
+        );
+        $data['almacen'] = (int) $almacen->getKey();
+        $data['vendedor'] = [
+            'id' => (int) $user->getAuthIdentifier(),
+            'sucursal_id' => (int) $almacen->id_sucursal,
+            'vendedor' => ['id' => (int) ($user->vendedor?->getKey() ?? 0)],
+        ];
 
-            $venta = $this->ventaService->crearVenta($request->all());
+        try {
+            $venta = $this->ventaService->crearVenta($data);
 
             return response()->json([
                 'success' => true,
@@ -35,6 +52,11 @@ class VentaController extends Controller
                 'mensaje' => 'Venta generada correctamente'
             ]);
 
+        } catch (DomainException $e) {
+            return response()->json([
+                'success' => false,
+                'mensaje' => $e->getMessage(),
+            ], 409);
         } catch (\Exception $e) {
 
             return response()->json([

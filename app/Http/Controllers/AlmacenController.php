@@ -3,6 +3,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Almacen;
 use App\Models\Sucursal;
+use App\Services\WarehouseAccessService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -11,6 +12,10 @@ use Illuminate\Validation\ValidationException;
 
 class AlmacenController extends Controller
 {
+    public function __construct(private WarehouseAccessService $warehouseAccess)
+    {
+    }
+
     private const ALMACEN_REFERENCES = [
         ['cotizaciones', 'id_almacen'],
         ['det_items', 'id_almacen'],
@@ -28,7 +33,8 @@ class AlmacenController extends Controller
 
     public function getAlmacenes(Request $request)
     {
-        return Almacen::when($request->filled('id'), function ($query) use ($request) {
+        return $this->warehouseAccess->queryAccessibleWarehouses($request->user())
+            ->when($request->filled('id'), function ($query) use ($request) {
                 $query->where('clave', $request->id);
             })
             ->when($request->filled('nombre'), function ($query) use ($request) {
@@ -40,6 +46,8 @@ class AlmacenController extends Controller
 
     public function store(Request $request): JsonResponse
     {
+        $this->authorizeManagement($request);
+
         $data = $request->validate([
             'nombre' => ['required', 'string', 'max:50'],
             'id_sucursal' => ['required', 'integer', 'exists:sucursales,id'],
@@ -55,6 +63,13 @@ class AlmacenController extends Controller
 
             if ($data['principal']) {
                 $this->ensureNoOtherPrincipal($sucursal->id);
+            } elseif (! Almacen::query()
+                ->where('id_sucursal', $sucursal->id)
+                ->where('principal', true)
+                ->exists()) {
+                throw ValidationException::withMessages([
+                    'principal' => 'El primer almacén de la sucursal debe ser el principal.',
+                ]);
             }
 
             $almacen = new Almacen([
@@ -72,6 +87,8 @@ class AlmacenController extends Controller
 
     public function update(Request $request, Almacen $almacen): JsonResponse
     {
+        $this->authorizeManagement($request);
+
         $data = $request->validate([
             'nombre' => ['sometimes', 'required', 'string', 'max:50'],
             'id_sucursal' => ['sometimes', 'required', 'integer', 'exists:sucursales,id'],
@@ -102,6 +119,28 @@ class AlmacenController extends Controller
             $willBePrincipal = (bool) ($data['principal'] ?? $current->principal);
             if ($willBePrincipal) {
                 $this->ensureNoOtherPrincipal($targetSucursalId, (int) $current->getKey());
+            } elseif (! Almacen::query()
+                ->where('id_sucursal', $targetSucursalId)
+                ->where('principal', true)
+                ->where('clave', '<>', $current->getKey())
+                ->exists()) {
+                throw ValidationException::withMessages([
+                    'principal' => 'La sucursal debe conservar un almacén principal.',
+                ]);
+            }
+
+            if (
+                $current->principal
+                && ((int) $current->id_sucursal !== $targetSucursalId || ! $willBePrincipal)
+                && ! Almacen::query()
+                    ->where('id_sucursal', $current->id_sucursal)
+                    ->where('principal', true)
+                    ->where('clave', '<>', $current->getKey())
+                    ->exists()
+            ) {
+                throw ValidationException::withMessages([
+                    'principal' => 'No se puede mover o quitar el único almacén principal de una sucursal.',
+                ]);
             }
 
             $current->fill($data);
@@ -113,8 +152,10 @@ class AlmacenController extends Controller
         return response()->json($almacen);
     }
 
-    public function destroy(Almacen $almacen): JsonResponse
+    public function destroy(Request $request, Almacen $almacen): JsonResponse
     {
+        $this->authorizeManagement($request);
+
         $deleted = DB::transaction(function () use ($almacen): bool {
             $current = Almacen::query()
                 ->lockForUpdate()
@@ -124,6 +165,10 @@ class AlmacenController extends Controller
                 ->whereKey($current->id_sucursal)
                 ->lockForUpdate()
                 ->firstOrFail();
+
+            if ($current->principal) {
+                return false;
+            }
 
             foreach (self::ALMACEN_REFERENCES as [$table, $column]) {
                 if (
@@ -142,7 +187,7 @@ class AlmacenController extends Controller
 
         if (!$deleted) {
             return response()->json([
-                'message' => 'No se puede eliminar el almacén porque tiene registros asociados.',
+                'message' => 'No se puede eliminar el almacén principal ni uno que tenga registros asociados.',
             ], 409);
         }
 
@@ -167,5 +212,10 @@ class AlmacenController extends Controller
                 'principal' => 'Esta sucursal ya tiene un almacén principal.',
             ]);
         }
+    }
+
+    private function authorizeManagement(Request $request): void
+    {
+        abort_unless($this->warehouseAccess->isAdministrator($request->user()), 403);
     }
 }

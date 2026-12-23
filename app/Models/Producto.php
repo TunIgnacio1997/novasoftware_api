@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use App\Services\WarehouseAccessService;
 
 class Producto extends Model
 {
@@ -47,6 +48,24 @@ class Producto extends Model
 
     public function getStockAttribute()
     {
-        return $this->existencias->sum('cantidad');
+        if ($this->relationLoaded('existencias')) {
+            return $this->getRelation('existencias')->sum('cantidad');
+        }
+
+        $user = auth()->user();
+        if ($user === null) {
+            return $this->existencias()->sum('cantidad');
+        }
+
+        $warehouseAccess = app(WarehouseAccessService::class);
+        if ($warehouseAccess->isAdministrator($user)) {
+            return $this->existencias()->sum('cantidad');
+        }
+
+        $warehouse = $warehouseAccess->resolveRequestedWarehouse($user, null);
+
+        return $this->existencias()
+            ->where('id_almacen', $warehouse->getKey())
+            ->sum('cantidad');
     }
 }

@@ -30,7 +30,7 @@ class PaymentService
                     ? ($item['paga'] - $cambio)
                     : $item['paga'],
                     'fecha' => now(),
-                    'notes' => $item['notes'] ?? 'Venta ID: ' . $idVenta . ' - Método: ' . $item['descripcion'],
+                    'notes' => $item['notes'] ?? 'Venta ID: ' . $idVenta . ' - Método: ' . ($item['descripcion'] ?? ''),
                 ]);
             }
         }

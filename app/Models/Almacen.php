@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Validation\ValidationException;
 
 class Almacen extends Model
@@ -48,5 +49,17 @@ class Almacen extends Model
     public function sucursal(): BelongsTo
     {
         return $this->belongsTo(Sucursal::class, 'id_sucursal', 'id');
+    }
+
+    public function usuariosAutorizados(): BelongsToMany
+    {
+        return $this->belongsToMany(
+            User::class,
+            'user_almacenes',
+            'almacen_id',
+            'user_id',
+            'clave',
+            'id'
+        );
     }
 }

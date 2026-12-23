@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AlmacenController;
+use App\Http\Controllers\UserWarehouseController;
 use App\Http\Controllers\CatalogImportController;
 use App\Http\Controllers\CatalogoExportController;
 use App\Http\Controllers\api\AuthController;
@@ -83,9 +84,9 @@ Route::prefix('roles')
 
 //----- producto
 Route::get('buscarProducto', [ProductsController::class, 'buscarProducto']);
-Route::get('buscarProductoVenta', [ProductsController::class, 'buscarProductoVenta']);
-Route::get('Products/GetProducts', [ProductsController::class,'getProductos']);
-Route::get('getProductosByFamilia', [ProductsController::class,'getProductosByFamilia']);
+Route::get('buscarProductoVenta', [ProductsController::class, 'buscarProductoVenta'])->middleware('auth:sanctum');
+Route::get('Products/GetProducts', [ProductsController::class,'getProductos'])->middleware('auth:sanctum');
+Route::get('getProductosByFamilia', [ProductsController::class,'getProductosByFamilia'])->middleware('auth:sanctum');
 Route::post('addProducto', [ProductsController::class, 'addProducto']);
 Route::post('updateProducto', [ProductsController::class, 'updateProducto']);
 Route::get('getImagenesProducto', [ProductsController::class, 'getImagenesProducto']);
@@ -128,11 +129,12 @@ Route::prefix('/cobratarios')->group(function () {
     Route::patch('/delete/{id}', [CobratarioController::class, 'deleteCobratario']);
 });
 //---- almacen
-Route::get('getAlmacenes', [AlmacenController::class, 'getAlmacenes']);
+Route::get('getAlmacenes', [AlmacenController::class, 'getAlmacenes'])->middleware('auth:sanctum');
 Route::middleware('auth:sanctum')->group(function () {
     Route::post('addAlmacen', [AlmacenController::class, 'store']);
     Route::match(['post', 'put', 'patch'], 'updateAlmacen/{almacen}', [AlmacenController::class, 'update']);
     Route::delete('deleteAlmacen/{almacen}', [AlmacenController::class, 'destroy']);
+    Route::put('users/{user}/almacenes', [UserWarehouseController::class, 'sync']);
 });
 
 //---- carga inicial de catalogos
@@ -199,7 +201,8 @@ Route::prefix('/sucursales')->group(function () {
 });
 
 Route::prefix('/productos')->group(function () {
-    Route::get('/{id_almacen}/almacen-existencias', [ProductsController::class, 'getProductosbyAlmacen']);
+    Route::get('/{id_almacen}/almacen-existencias', [ProductsController::class, 'getProductosbyAlmacen'])
+        ->middleware('auth:sanctum');
 });
 
 Route::prefix('/inventario')->group(function () {

@@ -4,15 +4,21 @@ namespace App\Http\Controllers;
 
 use App\Models\ImagenesProducto;
 use App\Models\Producto;
+use App\Services\WarehouseAccessService;
 use Illuminate\Http\Request;
 
 class ProductsController extends Controller
 {
     //
-    public function getProductos(Request $request)
+    public function getProductos(Request $request, WarehouseAccessService $warehouseAccess)
     {
-        $query = Producto::with(['existencias' => function ($q) use ($request) {
-            $q->where('id_almacen', $request->almacen);
+        $almacen = $warehouseAccess->resolveRequestedWarehouse(
+            $request->user(),
+            $request->filled('almacen') ? (int) $request->almacen : null
+        );
+
+        $query = Producto::with(['existencias' => function ($q) use ($almacen) {
+            $q->where('id_almacen', $almacen->getKey());
         }]);
 
         if ($request->filled('nombre')) {
@@ -29,23 +35,58 @@ class ProductsController extends Controller
         return $query->orderBy('id', 'desc')->paginate($request->itemPage);
     }
 
-    public function getProductosByFamilia(Request $request){
-        return Producto::where('familia', $request->familia)->where('existencia', '>', 0)->with('imagenes')->get();
+    public function getProductosByFamilia(Request $request, WarehouseAccessService $warehouseAccess)
+    {
+        $almacen = $warehouseAccess->resolveRequestedWarehouse(
+            $request->user(),
+            $request->filled('almacen') ? (int) $request->almacen : null
+        );
+
+        return Producto::query()
+            ->where('familia', $request->familia)
+            ->whereHas('existencias', function ($query) use ($almacen): void {
+                $query->where('id_almacen', $almacen->getKey())
+                    ->where('cantidad', '>', 0);
+            })
+            ->with([
+                'imagenes',
+                'existencias' => function ($query) use ($almacen): void {
+                    $query->where('id_almacen', $almacen->getKey());
+                },
+            ])
+            ->get();
     }
 
     public function buscarProducto(Request $request){
         return Producto::query()
         ->where('item_name', 'like', "%{$request->search}%")
         ->orWhere('item_number', 'like', "%{$request->search}%")
-        ->with('imagenes')->get();
+        ->with('imagenes')->get()->makeHidden('stock');
     }
 
-    public function buscarProductoVenta(Request $request){
+    public function buscarProductoVenta(Request $request, WarehouseAccessService $warehouseAccess)
+    {
+        $almacen = $warehouseAccess->resolveRequestedWarehouse(
+            $request->user(),
+            $request->filled('almacen') ? (int) $request->almacen : null
+        );
+
         return Producto::query()
-        ->where('existencia', '>', 0)
-        ->where('item_name', 'like', "%{$request->search}%")
-        ->orWhere('item_number', 'like', "%{$request->search}%")
-        ->with('imagenes')->get();
+            ->whereHas('existencias', function ($query) use ($almacen): void {
+                $query->where('id_almacen', $almacen->getKey())
+                    ->where('cantidad', '>', 0);
+            })
+            ->where(function ($query) use ($request): void {
+                $query->where('item_name', 'like', "%{$request->search}%")
+                    ->orWhere('item_number', 'like', "%{$request->search}%");
+            })
+            ->with([
+                'imagenes',
+                'existencias' => function ($query) use ($almacen): void {
+                    $query->where('id_almacen', $almacen->getKey());
+                },
+            ])
+            ->get();
     }
 
     public function addProducto(Request $request){
@@ -147,8 +188,18 @@ class ProductsController extends Controller
         return $imagenes;
     }
 
-    public function getProductosbyAlmacen(int $id_almacen, Request $request)
+    public function getProductosbyAlmacen(
+        int $id_almacen,
+        Request $request,
+        WarehouseAccessService $warehouseAccess
+    )
     {
+        $almacen = $warehouseAccess->resolveRequestedWarehouse(
+            $request->user(),
+            $id_almacen
+        );
+        $id_almacen = (int) $almacen->getKey();
+
         $productos = Producto::with('imagenes')
 
             ->when(

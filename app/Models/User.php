@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Laravel\Sanctum\HasApiTokens;
 
 class User extends Authenticatable
@@ -33,6 +34,18 @@ class User extends Authenticatable
 
     public function sucursal() {
         return $this->belongsTo(Sucursal::class, 'sucursal_id');
+    }
+
+    public function almacenesAutorizados(): BelongsToMany
+    {
+        return $this->belongsToMany(
+            Almacen::class,
+            'user_almacenes',
+            'user_id',
+            'almacen_id',
+            'id',
+            'clave'
+        );
     }
 
     public function role(): BelongsTo
