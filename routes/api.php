@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AlmacenController;
 use App\Http\Controllers\CatalogImportController;
+use App\Http\Controllers\CatalogoExportController;
 use App\Http\Controllers\api\AuthController;
 use App\Http\Controllers\api\ActivityController;
 use App\Http\Controllers\api\ClienteController;
@@ -34,6 +35,9 @@ use App\Http\Controllers\EntradaController;
 use App\Http\Controllers\FondoFijoController;
 use App\Http\Controllers\QuotationController;
 use App\Http\Controllers\RoleController;
+use App\Http\Controllers\ReporteController;
+use App\Http\Controllers\DashboardVentasController;
+use App\Http\Controllers\EstadoCuentaClientesController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -50,6 +54,9 @@ Route::group(['middleware' => ['auth:sanctum']], function(){
     Route::post('logout', [AuthController::class, 'logout']);
     Route::get('/corte-caja', [VentaController::class, 'getCalculado']);
     Route::post('/corte-caja', [VentaController::class, 'guardar']);
+    Route::get('/reportes/estado-cuenta-clientes', EstadoCuentaClientesController::class);
+    Route::get('/reportes/{slug}', [ReporteController::class, 'show']);
+    Route::get('/dashboard/ventas', [DashboardVentasController::class, 'ventas']);
 
     Route::prefix('credit-notes')->group(function () {
         Route::get('/', [CreditNoteController::class, 'index']);
@@ -130,6 +137,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
 //---- carga inicial de catalogos
 Route::post('catalogos/importar', [CatalogImportController::class, 'import']);
+Route::get('catalogos/exportar', CatalogoExportController::class)->middleware('auth:sanctum');
 
 // unidad de medida
 Route::get('getUnidadesMedida', [UnidadMedidaController::class, 'getUnidadesMedida']);

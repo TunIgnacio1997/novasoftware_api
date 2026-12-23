@@ -13,6 +13,9 @@ class User extends Authenticatable
 {
 
     use HasApiTokens, HasFactory, Notifiable;
+
+    private const SUPER_ADMIN_ROLE_ID = 1;
+
     protected $table = 'users';
     protected $fillable = [
         'name',
@@ -46,6 +49,10 @@ class User extends Authenticatable
     {
         if (! in_array($action, ['view', 'create', 'edit', 'delete'], true)) {
             return false;
+        }
+
+        if ((int) ($this->rol_id ?? $this->role_id) === self::SUPER_ADMIN_ROLE_ID) {
+            return true;
         }
 
         $role = $this->role ?? $this->rol;
